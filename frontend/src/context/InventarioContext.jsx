@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useReducer } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer } from 'react';
 import { Outlet } from 'react-router-dom';
 import * as api from '../api/servicios';
 
@@ -7,7 +7,7 @@ const InventarioContext = createContext(null);
 const estadoInicial = { productos: [], cargando: true, error: null };
 
 /** Reductor: describe cómo cambia el estado del inventario ante cada acción */
-function inventarioReducer(estado, accion) {
+export function inventarioReducer(estado, accion) {
   switch (accion.type) {
     case 'CARGA_INICIADA':
       return { ...estado, cargando: true, error: null };
@@ -29,7 +29,7 @@ function inventarioReducer(estado, accion) {
   }
 }
 
-/** Proveedor del inventario; renderiza las rutas hijas mediante <Outlet /> */
+/** Proveedor del inventario; renderiza las rutas hijas del panel mediante <Outlet /> */
 export function InventarioProvider() {
   const [estado, dispatch] = useReducer(inventarioReducer, estadoInicial);
 
@@ -46,24 +46,37 @@ export function InventarioProvider() {
     cargar();
   }, [cargar]);
 
+  // Valores derivados: se recalculan solo cuando cambian los productos
+  const categorias = useMemo(
+    () => [...new Set(estado.productos.map((p) => p.categoria))].sort((a, b) => a.localeCompare(b, 'es')),
+    [estado.productos]
+  );
+
   const acciones = {
     recargar: cargar,
-    agregar: async (datos) => dispatch({ type: 'PRODUCTO_AGREGADO', payload: await api.crearProducto(datos) }),
-    actualizar: async (id, datos) =>
-      dispatch({ type: 'PRODUCTO_ACTUALIZADO', payload: await api.actualizarProducto(id, datos) }),
+    agregar: async (datos) => {
+      const nuevo = await api.crearProducto(datos);
+      dispatch({ type: 'PRODUCTO_AGREGADO', payload: nuevo });
+      return nuevo;
+    },
+    actualizar: async (id, datos) => {
+      const actualizado = await api.actualizarProducto(id, datos);
+      dispatch({ type: 'PRODUCTO_ACTUALIZADO', payload: actualizado });
+      return actualizado;
+    },
     eliminar: async (id) => {
       await api.eliminarProducto(id);
       dispatch({ type: 'PRODUCTO_ELIMINADO', payload: id });
     },
-    moverStock: async (id, tipo, cantidad, nota) =>
-      dispatch({
-        type: 'PRODUCTO_ACTUALIZADO',
-        payload: await api.registrarMovimiento(id, { tipo, cantidad: Number(cantidad), nota }),
-      }),
+    moverStock: async (id, tipo, cantidad, nota) => {
+      const actualizado = await api.registrarMovimiento(id, { tipo, cantidad: Number(cantidad), nota });
+      dispatch({ type: 'PRODUCTO_ACTUALIZADO', payload: actualizado });
+      return actualizado;
+    },
   };
 
   return (
-    <InventarioContext.Provider value={{ ...estado, ...acciones }}>
+    <InventarioContext.Provider value={{ ...estado, categorias, ...acciones }}>
       <Outlet />
     </InventarioContext.Provider>
   );

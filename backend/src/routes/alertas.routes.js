@@ -1,9 +1,9 @@
 const { Router } = require('express');
-const db = require('../data/db');
-const requiereAuth = require('../middleware/auth');
+const config = require('../config');
+const productos = require('../repositorios/productos.repo');
+const { requiereAuth } = require('../middleware/auth');
 
 const router = Router();
-const DIAS_AVISO_VENCIMIENTO = 30;
 
 /**
  * @openapi
@@ -12,6 +12,8 @@ const DIAS_AVISO_VENCIMIENTO = 30;
  *     tags: [Inventario]
  *     summary: Productos con stock bajo o próximos a vencer
  *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: query, name: dias, schema: { type: integer, default: 30 }, description: Días de anticipación para el vencimiento }
  *     responses:
  *       200:
  *         description: Alertas agrupadas por tipo
@@ -20,19 +22,13 @@ const DIAS_AVISO_VENCIMIENTO = 30;
  *             schema:
  *               type: object
  *               properties:
- *                 stockBajo:
- *                   type: array
- *                   items: { $ref: '#/components/schemas/Producto' }
- *                 porVencer:
- *                   type: array
- *                   items: { $ref: '#/components/schemas/Producto' }
+ *                 dias: { type: integer }
+ *                 stockBajo: { type: array, items: { $ref: '#/components/schemas/Producto' } }
+ *                 porVencer: { type: array, items: { $ref: '#/components/schemas/Producto' } }
  */
 router.get('/', requiereAuth, (req, res) => {
-  const limite = Date.now() + DIAS_AVISO_VENCIMIENTO * 86400000;
-  res.json({
-    stockBajo: db.productos.filter((p) => p.stock <= p.stockMinimo),
-    porVencer: db.productos.filter((p) => p.vencimiento && new Date(p.vencimiento).getTime() <= limite),
-  });
+  const dias = Number.parseInt(req.query.dias, 10);
+  res.json(productos.alertas(Number.isInteger(dias) && dias > 0 && dias <= 365 ? dias : config.DIAS_AVISO_VENCIMIENTO));
 });
 
 module.exports = router;

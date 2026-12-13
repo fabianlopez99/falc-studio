@@ -3,3 +3,6 @@ dist/
 .env
 *.log
 .DS_Store
+# Base de datos SQLite local (se crea sola al iniciar el backend)
+backend/datos/
+*.db
